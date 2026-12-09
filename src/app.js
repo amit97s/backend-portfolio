@@ -3,6 +3,7 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import mongoose from 'mongoose';
+import { connectDB } from './config/db.js';
 import { errorHandler, notFound } from './middleware/errorHandler.js';
 import { PROJECT_UPLOADS_DIR } from './middleware/uploadMiddleware.js';
 import authRoutes from './routes/authRoutes.js';
@@ -50,7 +51,14 @@ app.get('/', (_req, res) => {
   });
 });
 
-app.get('/api/health', (_req, res) => {
+app.get('/api/health', async (_req, res) => {
+  if (mongoose.connection.readyState !== 1) {
+    try {
+      await connectDB();
+    } catch {
+      // Surface current connection state below
+    }
+  }
   const dbStates = ['disconnected', 'connected', 'connecting', 'disconnecting'];
   res.json({
     success: true,
@@ -59,7 +67,14 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
-const requireDatabase = (_req, res, next) => {
+const requireDatabase = async (_req, res, next) => {
+  if (mongoose.connection.readyState !== 1) {
+    try {
+      await connectDB();
+    } catch {
+      // Handled by 503 response below
+    }
+  }
   if (mongoose.connection.readyState !== 1) {
     return res.status(503).json({
       success: false,

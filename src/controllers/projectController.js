@@ -53,8 +53,13 @@ function buildProjectPayload(req) {
   }
 
   if (req.file) {
-    payload.imageUrl = `/uploads/projects/${req.file.filename}`;
-    payload.imageFile = req.file.filename;
+    if (req.file.buffer) {
+      payload.imageUrl = `data:${req.file.mimetype};base64,${req.file.buffer.toString('base64')}`;
+      payload.imageFile = '';
+    } else {
+      payload.imageUrl = `/uploads/projects/${req.file.filename}`;
+      payload.imageFile = req.file.filename;
+    }
   } else if (req.body.imageUrl !== undefined || typeof req.body.image === 'string') {
     payload.imageUrl = req.body.imageUrl ?? req.body.image;
     payload.imageFile = '';
