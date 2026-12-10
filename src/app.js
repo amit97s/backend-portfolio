@@ -17,23 +17,32 @@ app.use(
     crossOriginResourcePolicy: { policy: 'cross-origin' },
   })
 );
-const allowedOrigins = (process.env.CLIENT_URL || '')
-  .split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+const normalizeOrigin = (url) => url.trim().replace(/\/+$/, '');
+
+const allowedOrigins = Array.from(
+  new Set([
+    ...(process.env.CLIENT_URL || '')
+      .split(',')
+      .map(normalizeOrigin)
+      .filter(Boolean),
+    'https://amitgosai.netlify.app',
+  ])
+);
 
 app.use(
   cors({
     origin(origin, callback) {
-      if (!origin || allowedOrigins.length === 0 || allowedOrigins.includes('*')) {
-        return callback(null, true);
-      }
-      if (allowedOrigins.includes(origin)) {
+      const normalized = origin ? normalizeOrigin(origin) : '';
+      if (
+        !normalized ||
+        allowedOrigins.includes('*') ||
+        allowedOrigins.includes(normalized)
+      ) {
         return callback(null, true);
       }
       if (
         process.env.NODE_ENV !== 'production' &&
-        /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
+        /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(normalized)
       ) {
         return callback(null, true);
       }
@@ -52,11 +61,12 @@ app.get('/', (_req, res) => {
 });
 
 app.get('/api/health', async (_req, res) => {
+  let dbError;
   if (mongoose.connection.readyState !== 1) {
     try {
       await connectDB();
-    } catch {
-      // Surface current connection state below
+    } catch (err) {
+      dbError = err.message;
     }
   }
   const dbStates = ['disconnected', 'connected', 'connecting', 'disconnecting'];
@@ -64,22 +74,25 @@ app.get('/api/health', async (_req, res) => {
     success: true,
     status: 'ok',
     database: dbStates[mongoose.connection.readyState] || 'unknown',
+    ...(dbError && { dbError }),
   });
 });
 
 const requireDatabase = async (_req, res, next) => {
+  let dbError;
   if (mongoose.connection.readyState !== 1) {
     try {
       await connectDB();
-    } catch {
-      // Handled by 503 response below
+    } catch (err) {
+      dbError = err.message;
     }
   }
   if (mongoose.connection.readyState !== 1) {
     return res.status(503).json({
       success: false,
-      message:
-        'Database not connected yet. Please allow your IP in MongoDB Atlas Network Access.',
+      message: dbError
+        ? `Database connection failed: ${dbError}`
+        : 'Database not connected yet. Please allow your IP in MongoDB Atlas Network Access.',
     });
   }
   return next();

@@ -18,7 +18,10 @@ export async function connectDB() {
 
   if (!globalThis.__mongooseConnPromise) {
     globalThis.__mongooseConnPromise = mongoose
-      .connect(uri, { dbName })
+      .connect(uri, {
+        dbName,
+        serverSelectionTimeoutMS: 5000,
+      })
       .then((conn) => {
         console.log(
           `MongoDB connected: ${conn.connection.host}/${conn.connection.name}`
